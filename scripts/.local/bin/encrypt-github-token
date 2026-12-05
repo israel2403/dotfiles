@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Encrypt a GitHub token with a passphrase into secrets/github-token.age, so it
+# can be committed: ./install (bootstrap-github) asks for the passphrase on a
+# new machine and signs gh in with the decrypted token.
+#
+#   encrypt-github-token          # then: git add secrets/github-token.age && git commit && git push
+#
+# The token is read with hidden input, checked against GitHub, and piped
+# straight into age: it is never written to disk unencrypted, never echoed and
+# never stored in shell history. age asks for the passphrase itself.
+#
+# The repo is public: anyone can try to guess the passphrase offline. Use a long
+# one (5-6 random words) or let age generate one and keep it in your password
+# manager. If it ever leaks, revoke the token on GitHub.
+set -euo pipefail
+
+DOTFILES="${DOTFILES:-$HOME/dotfiles}"
+OUT="$DOTFILES/secrets/github-token.age"
+NEEDED_SCOPES=(repo read:org admin:public_key)
+
+[[ -t 0 ]] || { echo "encrypt-github-token: run it in a terminal." >&2; exit 1; }
+if ! command -v age >/dev/null 2>&1; then
+  echo "Installing age (file encryption)..."
+  sudo pacman -S --needed --noconfirm age
+fi
+command -v gh >/dev/null 2>&1 || { echo "encrypt-github-token: gh is not installed (pacman -S github-cli)." >&2; exit 1; }
+
+echo "Create a classic token at https://github.com/settings/tokens/new"
+echo "with the scopes: ${NEEDED_SCOPES[*]}"
+read -rsp "Paste the GitHub token (hidden): " token
+echo
+[[ -n "$token" ]] || { echo "No token given." >&2; exit 1; }
+
+# Check the token works and has the scopes bootstrap-github needs.
+headers="$(GH_TOKEN="$token" gh api --include user 2>/dev/null | tr -d '\r')" || {
+  unset token
+  echo "GitHub rejected that token." >&2
+  exit 1
+}
+login="$(grep -o '"login": *"[^"]*"' <<<"$headers" | head -n1 | sed 's/.*"\([^"]*\)"$/\1/')"
+scopes="$(sed -n 's/^X-Oauth-Scopes: *//Ip' <<<"$headers" | head -n1)"
+missing=()
+for s in "${NEEDED_SCOPES[@]}"; do
+  [[ ",${scopes// /}," == *",$s,"* ]] && continue
+  # admin:org includes read:org.
+  [[ $s == read:org && ",${scopes// /}," == *",admin:org,"* ]] && continue
+  missing+=("$s")
+done
+if ((${#missing[@]})); then
+  unset token
+  echo "The token is missing these scopes: ${missing[*]} (it has: ${scopes:-none})." >&2
+  exit 1
+fi
+echo "Token OK for ${login:-your account} (scopes: $scopes)."
+
+mkdir -p "${OUT%/*}"
+tmp="$(mktemp "$OUT.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+echo
+echo "Now choose the passphrase (age asks twice). Leave it empty to let age"
+echo "generate a strong one, and save that in your password manager."
+printf '%s\n' "$token" | age --passphrase --armor --output "$tmp"
+unset token
+mv "$tmp" "$OUT"
+trap - EXIT
+
+echo
+echo "Encrypted token written to ${OUT#"$DOTFILES"/}. Commit and push it:"
+echo "  cd $DOTFILES && git add secrets/github-token.age && git commit -m 'Update encrypted GitHub token' && git push"

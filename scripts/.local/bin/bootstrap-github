@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Sign gh in to GitHub with a pasted token (no browser), make sure this machine
-# has an SSH key registered on the account, and switch ~/dotfiles to SSH.
+# Sign gh in to GitHub without a browser, make sure this machine has an SSH key
+# registered on the account, and switch ~/dotfiles to SSH.
 #
-# The token is read with hidden input and handed straight to gh; it is never
-# written to the repo, the install log or the shell history. Create a classic
-# token with the scopes: repo, read:org, admin:public_key.
+# The token comes from secrets/github-token.age (made by encrypt-github-token):
+# you type its passphrase and the decrypted token goes straight to gh. Without
+# that file, or after 3 wrong passphrases, it asks you to paste a token instead
+# (classic, scopes: repo, read:org, admin:public_key). Either way the token is
+# never written to disk unencrypted, the install log or the shell history.
 #
 # Idempotent: a signed-in gh, an existing key and an already registered key
 # are left as they are.
@@ -12,6 +14,9 @@ set -euo pipefail
 
 DOTFILES="${DOTFILES:-$HOME/dotfiles}"
 KEY="$HOME/.ssh/id_ed25519"
+SECRET="$DOTFILES/secrets/github-token.age"
+
+gh_login() { gh auth login --hostname github.com --with-token; }
 
 command -v gh >/dev/null 2>&1 || { echo "bootstrap-github: gh is not installed (pacman -S github-cli)." >&2; exit 1; }
 
@@ -19,20 +24,43 @@ command -v gh >/dev/null 2>&1 || { echo "bootstrap-github: gh is not installed (
 if gh auth status --hostname github.com >/dev/null 2>&1; then
   echo "gh: already signed in."
 else
-  [[ -t 0 ]] || { echo "bootstrap-github: not signed in and no terminal to ask for a token." >&2; exit 1; }
-  echo "Paste a GitHub token (scopes: repo, read:org, admin:public_key)."
-  echo "Create one at https://github.com/settings/tokens/new"
-  token=""
-  for _ in 1 2 3; do
-    read -rsp "Token: " token
-    echo
-    if [[ -n "$token" ]] && printf '%s\n' "$token" | gh auth login --hostname github.com --with-token; then
-      break
-    fi
-    token=""
-    echo "That token did not work, try again." >&2
-  done
-  unset token
+  [[ -t 0 ]] || { echo "bootstrap-github: not signed in and no terminal to ask." >&2; exit 1; }
+  signed_in=0
+
+  # a) Encrypted token from the repo: age asks for the passphrase on the terminal.
+  if [[ -f "$SECRET" ]] && command -v age >/dev/null 2>&1; then
+    echo "Decrypting the GitHub token (${SECRET#"$DOTFILES"/})."
+    for _ in 1 2 3; do
+      if token="$(age --decrypt "$SECRET")" && [[ -n "$token" ]]; then
+        if printf '%s\n' "$token" | gh_login; then
+          signed_in=1
+        else
+          echo "GitHub rejected the decrypted token (expired or revoked?)." >&2
+          echo "Run encrypt-github-token with a new one and push it." >&2
+        fi
+        break
+      fi
+      echo "Wrong passphrase, try again." >&2
+    done
+    unset token
+  elif [[ -f "$SECRET" ]]; then
+    echo "note: age is not installed, cannot decrypt ${SECRET#"$DOTFILES"/}." >&2
+  fi
+
+  # b) Fallback: paste a token.
+  if ((!signed_in)); then
+    echo "Paste a GitHub token (scopes: repo, read:org, admin:public_key)."
+    echo "Create one at https://github.com/settings/tokens/new"
+    for _ in 1 2 3; do
+      read -rsp "Token: " token
+      echo
+      if [[ -n "$token" ]] && printf '%s\n' "$token" | gh_login; then
+        break
+      fi
+      echo "That token did not work, try again." >&2
+    done
+    unset token
+  fi
   gh auth status --hostname github.com >/dev/null 2>&1 || { echo "bootstrap-github: sign-in failed." >&2; exit 1; }
 fi
 gh config set --host github.com git_protocol ssh

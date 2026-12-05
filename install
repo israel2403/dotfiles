@@ -4,7 +4,8 @@
 #   git clone https://github.com/israel2403/dotfiles.git ~/dotfiles
 #   ~/dotfiles/install            # or: cd ~/dotfiles && make
 #
-# Right after the prerequisites it asks for a GitHub token (hidden input):
+# Right after the prerequisites it signs in to GitHub: it asks for the passphrase
+# of secrets/github-token.age (or, without it, for a pasted token):
 # gh signs in with it, an SSH key is created and registered on GitHub and
 # ~/dotfiles switches to SSH. Everything after that runs unattended. The git
 # name and email are set in git/.gitconfig.
@@ -72,7 +73,7 @@ step() {
 }
 
 prerequisites() {
-  sudo pacman -S --needed --noconfirm git stow openssh rsync base-devel curl github-cli
+  sudo pacman -S --needed --noconfirm git stow openssh rsync base-devel curl github-cli age
 }
 
 # Omarchy's firewall (ufw) denies incoming connections, so open SSH as well,

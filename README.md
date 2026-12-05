@@ -4,11 +4,9 @@ Personal Omarchy setup, managed with GNU Stow.
 
 ## Fresh Omarchy 4 (Quattro) install
 
-Before running anything, have **a GitHub token** ready in your password
-manager, never in this repo: a classic token from
-<https://github.com/settings/tokens/new> with the scopes `repo`, `read:org` and
-`admin:public_key`, with an expiry date. Your git name and email are already
-set in `git/.gitconfig`.
+All you need is the **passphrase of the encrypted GitHub token** in
+`secrets/github-token.age`. Your git name and email are already set in
+`git/.gitconfig`.
 
 Omarchy already ships `git`. Everything else `install` needs (`stow`, `gh`,
 `openssh`, build tools) it installs itself. Then:
@@ -18,11 +16,11 @@ git clone https://github.com/israel2403/dotfiles.git ~/dotfiles
 ~/dotfiles/install          # same as: cd ~/dotfiles && make
 ```
 
-`install` asks for your sudo password and the token at the start, then runs on
-its own:
+`install` asks for your sudo password and the token passphrase at the start,
+then runs on its own:
 
-1. installs the prerequisites (`git`, `stow`, `github-cli`, `openssh`, ...);
-2. signs `gh` in with the token, creates `~/.ssh/id_ed25519`, adds it to your
+1. installs the prerequisites (`git`, `stow`, `github-cli`, `openssh`, `age`, ...);
+2. decrypts the token and signs `gh` in with it, creates `~/.ssh/id_ed25519`, adds it to your
    GitHub account and switches `~/dotfiles` to SSH so you can push;
 3. links every config (local files that differ are kept as
    `<file>.pre-stow.<time>`), installs the package lists, Docker, Zsh, Java,
@@ -31,6 +29,26 @@ its own:
 
 Every step can be re-run safely. Failed steps are listed at the end, with the
 full log in `~/.local/state/dotfiles/`. When it finishes, log out and back in.
+
+### The encrypted GitHub token
+
+`secrets/github-token.age` holds a classic GitHub token (scopes `repo`,
+`read:org`, `admin:public_key`) encrypted with [age](https://age-encryption.org)
+and a passphrase. Without that file, or after 3 wrong passphrases, `install`
+asks you to paste a token instead.
+
+When the token expires (or to replace it), create a new one at
+<https://github.com/settings/tokens/new>, then:
+
+```bash
+encrypt-github-token        # asks for the token (hidden) and a passphrase
+git add secrets/github-token.age && git commit -m "Update encrypted GitHub token" && git push
+```
+
+The repo is public, so anyone can try to guess the passphrase offline: use a
+long one (5-6 random words, or let age generate it) and keep it in your password
+manager. If it ever leaks, revoke the token on GitHub; the old file is then
+useless.
 
 ## Daily Use
 
