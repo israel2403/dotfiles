@@ -4,13 +4,11 @@ Personal Omarchy setup, managed with GNU Stow.
 
 ## Fresh Omarchy 4 (Quattro) install
 
-Before running anything, have these ready:
-
-1. **Your git name and email.** `install` asks for them first and saves them in
-   `~/.config/git/config` (press Enter to keep a value already set).
-2. **A GitHub token** in your password manager, never in this repo: a classic
-   token from <https://github.com/settings/tokens/new> with the scopes `repo`,
-   `read:org` and `admin:public_key`, with an expiry date.
+Before running anything, have **a GitHub token** ready in your password
+manager, never in this repo: a classic token from
+<https://github.com/settings/tokens/new> with the scopes `repo`, `read:org` and
+`admin:public_key`, with an expiry date. Your git name and email are already
+set in `git/.gitconfig`.
 
 Omarchy already ships `git`. Everything else `install` needs (`stow`, `gh`,
 `openssh`, build tools) it installs itself. Then:
@@ -20,8 +18,8 @@ git clone https://github.com/israel2403/dotfiles.git ~/dotfiles
 ~/dotfiles/install          # same as: cd ~/dotfiles && make
 ```
 
-`install` asks for your sudo password, git name and email, and the token at the
-start, then runs on its own:
+`install` asks for your sudo password and the token at the start, then runs on
+its own:
 
 1. installs the prerequisites (`git`, `stow`, `github-cli`, `openssh`, ...);
 2. signs `gh` in with the token, creates `~/.ssh/id_ed25519`, adds it to your

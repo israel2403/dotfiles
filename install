@@ -4,10 +4,10 @@
 #   git clone https://github.com/israel2403/dotfiles.git ~/dotfiles
 #   ~/dotfiles/install            # or: cd ~/dotfiles && make
 #
-# It starts by asking for your git name and email (saved in
-# ~/.config/git/config) and, after the prerequisites, a GitHub token (hidden
-# input): gh signs in with it, an SSH key is created and registered on GitHub
-# and ~/dotfiles switches to SSH. Everything after that runs unattended.
+# Right after the prerequisites it asks for a GitHub token (hidden input):
+# gh signs in with it, an SSH key is created and registered on GitHub and
+# ~/dotfiles switches to SSH. Everything after that runs unattended. The git
+# name and email are set in git/.gitconfig.
 #
 # It links every config (nvim, zsh, git, hypr, ...), installs the package
 # manifest, Docker, SDKMAN + Java 25 + Maven + Gradle, NVM + Node + Angular,
@@ -75,36 +75,6 @@ prerequisites() {
   sudo pacman -S --needed --noconfirm git stow openssh rsync base-devel curl github-cli
 }
 
-# Ask for the git name and email and save them in ~/.config/git/config, the
-# file Omarchy uses for them and Stow leaves alone (the repo's ~/.gitconfig
-# holds no identity). A value already set is offered as the default: Enter
-# keeps it. Without a terminal the existing values are kept as they are.
-git_identity() {
-  local file="${XDG_CONFIG_HOME:-$HOME/.config}/git/config" key current value label
-  mkdir -p "${file%/*}"
-  for key in name email; do
-    current="$(git config --global --includes "user.$key" || true)"
-    if [[ ! -t 0 ]]; then
-      [[ -n "$current" ]] || { echo "git user.$key is not set and there is no terminal to ask." >&2; return 1; }
-      continue
-    fi
-    label="Git ${key^}${current:+ [$current]}: "
-    while :; do
-      read -rp "$label" value
-      value="${value:-$current}"
-      if [[ -z "${value//[[:space:]]/}" ]]; then
-        echo "    It cannot be empty." >&2
-      elif [[ $key == email && ! "$value" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]]; then
-        echo "    That does not look like an email address." >&2
-      else
-        break
-      fi
-    done
-    git config --file "$file" "user.$key" "$value"
-  done
-  echo "Git identity: $(git config --global --includes user.name) <$(git config --global --includes user.email)>"
-}
-
 ssh_server() {
   sudo systemctl enable --now sshd
 }
@@ -123,7 +93,6 @@ hyprland_reload() {
 echo "Dotfiles: $DOTFILES"
 echo "Log:      $LOG"
 
-step "Git name and email"                          git_identity
 step "Prerequisites (git, stow, ssh, gh, build tools)" prerequisites
 step "GitHub login, SSH key, SSH remote"           bootstrap-github
 step "Link configs with Stow (omarchy profile)"    stow-profile --profile omarchy --restow

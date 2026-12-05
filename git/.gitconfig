@@ -24,8 +24,9 @@
 [merge]
 	conflictStyle = zdiff3
 
-# No [user] here: the name and email live in ~/.config/git/config, written by
-# Omarchy's first-run git setup (omarchy-setup-git). Git reads both files.
+[user]
+	name = Israel Huerta
+	email = israelhf24@gmail.com
 
 [includeIf "gitdir:~/projects/personal/"]
     path = ~/.gitconfig-personal
