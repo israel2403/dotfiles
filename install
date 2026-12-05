@@ -19,7 +19,7 @@
 # failures are listed at the end and the full output is saved to a log.
 #
 # Options:
-#   --no-upgrade   skip the initial `pacman -Syu` (not recommended on a fresh box)
+#   --no-upgrade   skip the initial system upgrade (not recommended on a fresh box)
 set -uo pipefail
 
 DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -75,8 +75,13 @@ prerequisites() {
   sudo pacman -S --needed --noconfirm git stow openssh rsync base-devel curl github-cli
 }
 
+# Omarchy's firewall (ufw) denies incoming connections, so open SSH as well,
+# or sync-projects / ssh into this machine cannot connect.
 ssh_server() {
-  sudo systemctl enable --now sshd
+  sudo systemctl enable --now sshd || return
+  if command -v ufw >/dev/null 2>&1 && sudo ufw status | grep -q "Status: active"; then
+    sudo ufw allow 22/tcp
+  fi
 }
 
 packages() {

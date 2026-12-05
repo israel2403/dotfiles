@@ -4,7 +4,7 @@
 # Ubuntu/Debian: packages/apt.txt. Arch/Omarchy: packages/{pacman,aur}.txt.
 #
 #   migrate-packages             # install listed packages that are missing
-#   migrate-packages --upgrade   # full `pacman -Syu` first (used by ./install)
+#   migrate-packages --upgrade   # full system upgrade first (used by ./install)
 #   migrate-packages --dry-run   # show what is missing, change nothing
 #
 # On Arch, sudo is only requested when something actually needs installing.
@@ -76,8 +76,15 @@ fi
 
 PACMAN_FLAGS=(--needed --noconfirm)
 
+# Omarchy blocks a direct `pacman -Syu` (omarchy-update-pacman-guard): its own
+# updater also runs migrations, keyrings and hooks. -y makes it unattended and
+# never reboots by itself; it only says when a reboot is needed.
 if ((UPGRADE && !DRY_RUN)); then
-    sudo pacman -Syu --noconfirm
+    if command -v omarchy-update >/dev/null 2>&1; then
+        omarchy-update -y
+    else
+        sudo pacman -Syu --noconfirm
+    fi
 fi
 
 declare -A installed=() available=()

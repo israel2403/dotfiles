@@ -15,7 +15,7 @@ JAVA_CANDIDATE="$(
   sdk list java | awk -F '|' '{
     candidate = $NF
     gsub(/[[:space:]]/, "", candidate)
-    if (candidate ~ /^25([.][0-9]+)*-tem$/) print candidate
+    if (candidate ~ /^25([.+][0-9]+)*-tem$/) print candidate
   }' | sort -V | tail -n 1
 )"
 
