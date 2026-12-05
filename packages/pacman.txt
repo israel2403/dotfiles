@@ -97,12 +97,9 @@ man-db
 mariadb-libs
 mise-bin
 mpv
-nautilus
-nautilus-python
 neovim
 networkmanager
 noto-fonts
-noto-fonts-cjk
 noto-fonts-emoji
 nss-mdns
 nvm
@@ -146,7 +143,6 @@ spotify
 starship
 stow
 sudo
-sushi
 swaybg
 swayosd
 system-config-printer
