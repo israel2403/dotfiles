@@ -1,78 +1,49 @@
-# ~/dotfiles/Makefile
-# Convenience entrypoints. Run from anywhere inside ~/dotfiles:
+# ~/dotfiles/Makefile -- Omarchy entry points. Run from inside ~/dotfiles:
 #
-#     make            # stow the detected profile and install developer tools
-#     make setup      # stow the detected profile and install developer tools
-#     make setup-dry-run # preview the detected profile without changing links
-#     make ubuntu     # explicitly select Ubuntu and run its dev bootstrap
-#     make sync       # pull + restow + idempotent helpers (DAILY command)
-#     make force-sync # like `sync` but DELETES divergent local files (no backup)
-#     make bootstrap  # full new-machine Omarchy bootstrap (FIRST-TIME ONLY)
-#     make stow       # stow every package, no git pull, no helpers
-#     make restow     # stow --restow every package (refresh links)
-#     make unstow     # remove every symlink stow has created
-#     make status     # show git status + which packages are stowed
-#     make dry-run    # `make sync` but read-only (no writes)
+#     make              # full setup: links, packages, Docker, Java, Node, zsh, ... (= ./install)
+#     make sync         # DAILY: git pull + restow + install newly listed packages
+#     make dry-run      # preview `make sync` without changing anything
+#     make force-sync   # like sync, but DELETES divergent local files (no backup)
+#     make doctor       # check tools and zsh helpers (run_java, mvn_new, ...)
+#     make restow       # refresh config links only
+#     make unstow       # remove the config links
+#     make status       # git status + links pointing into the repo
 
 SHELL := /bin/bash
 DOTFILES := $(abspath $(CURDIR))
 SCRIPTS  := $(DOTFILES)/scripts/.local/bin
+PROFILE  := DOTFILES=$(DOTFILES) $(SCRIPTS)/stow-profile --profile omarchy
 
-PACKAGES := $(shell find $(DOTFILES) -mindepth 1 -maxdepth 1 -type d \
-            ! -name '.git' ! -name 'packages' \
-            -printf '%f ')
-
-PROFILE := $(SCRIPTS)/stow-profile
-
-.DEFAULT_GOAL := setup
-.PHONY: setup setup-dry-run sync force-sync bootstrap ubuntu ubuntu-stow omarchy-stow stow restow unstow status dry-run help
+.DEFAULT_GOAL := install
+.PHONY: install sync dry-run force-sync doctor restow unstow status help
 
 help:
-	@sed -n '2,15p' $(firstword $(MAKEFILE_LIST)) | sed 's/^# \{0,1\}//'
+	@sed -n '2,10p' $(firstword $(MAKEFILE_LIST)) | sed 's/^# \{0,1\}//'
+
+install:
+	@$(DOTFILES)/install
 
 sync:
-	@$(SCRIPTS)/dotfiles-sync
-
-force-sync:
-	@$(SCRIPTS)/dotfiles-sync --force
+	@DOTFILES=$(DOTFILES) $(SCRIPTS)/dotfiles-sync
 
 dry-run:
-	@$(SCRIPTS)/dotfiles-sync --dry-run
+	@DOTFILES=$(DOTFILES) $(SCRIPTS)/dotfiles-sync --dry-run
 
-bootstrap:
-	@$(SCRIPTS)/bootstrap-new-machine
+force-sync:
+	@DOTFILES=$(DOTFILES) $(SCRIPTS)/dotfiles-sync --force
 
-setup:
-	@DOTFILES=$(DOTFILES) $(PROFILE)
-	@DOTFILES=$(DOTFILES) $(SCRIPTS)/setup-dev-tools
-
-setup-dry-run:
-	@DOTFILES=$(DOTFILES) $(PROFILE) --dry-run
-
-ubuntu: ubuntu-stow
-	@$(SCRIPTS)/bootstrap-dev
-
-ubuntu-stow:
-	@DOTFILES=$(DOTFILES) $(PROFILE) --profile ubuntu
-
-omarchy-stow:
-	@DOTFILES=$(DOTFILES) $(PROFILE) --profile omarchy
-
-stow:
-	@cd $(DOTFILES) && stow --target=$$HOME $(PACKAGES)
+doctor:
+	@$(SCRIPTS)/doctor-dev-env
 
 restow:
-	@cd $(DOTFILES) && stow --restow --target=$$HOME $(PACKAGES)
+	@$(PROFILE) --restow
 
 unstow:
-	@cd $(DOTFILES) && stow -D --target=$$HOME $(PACKAGES)
+	@$(PROFILE) --delete
 
 status:
 	@echo "=== git status ==="
 	@git -C $(DOTFILES) --no-pager status -sb
-	@echo
-	@echo "=== stow packages ==="
-	@for p in $(PACKAGES); do printf '  %s\n' "$$p"; done
 	@echo
 	@echo "=== current symlinks into the repo ==="
 	@find $$HOME -maxdepth 4 -type l -lname "*dotfiles*" 2>/dev/null \

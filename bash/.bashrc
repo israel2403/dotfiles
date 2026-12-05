@@ -25,6 +25,8 @@ set -h
 # Source all tool initializations from ~/.config/profile.d/
 if [ -d "$HOME/.config/profile.d" ]; then
   for f in "$HOME/.config/profile.d"/*.sh; do
+    # SDKMAN is loaded once, at the end of this file.
+    [ "${f##*/}" = sdkman.sh ] && continue
     [ -f "$f" ] && . "$f"
   done
 fi

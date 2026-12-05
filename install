@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# install -- the ONE command that turns a fresh Omarchy machine into this setup.
+#
+#   git clone https://github.com/israel2403/dotfiles.git ~/dotfiles
+#   ~/dotfiles/install            # or: cd ~/dotfiles && make
+#
+# Right after the prerequisites it asks for a GitHub token (hidden input),
+# signs gh in with it, creates an SSH key, registers it on GitHub and switches
+# ~/dotfiles to SSH; everything after that runs unattended. The git name and
+# email come from the Omarchy first-run setup (~/.config/git/config).
+#
+# It links every config (nvim, zsh, git, hypr, ...), installs the package
+# manifest, Docker, SDKMAN + Java 25 + Maven + Gradle, NVM + Node + Angular,
+# PHP, Lean, LazyGit, Zellij, Glow, Ghostty and Oh My Zsh, then checks that
+# the zsh helpers (run_java, mvn_new, php_serve, zj, ...) really work.
+#
+# Every step is idempotent: re-running it on a configured machine is safe and
+# simply repairs whatever drifted. A failing step does not stop the others;
+# failures are listed at the end and the full output is saved to a log.
+#
+# Options:
+#   --no-upgrade   skip the initial `pacman -Syu` (not recommended on a fresh box)
+set -uo pipefail
+
+DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BIN="$DOTFILES/scripts/.local/bin"
+export DOTFILES
+export PATH="$BIN:$HOME/.local/bin:$PATH"
+
+UPGRADE=1
+for arg in "$@"; do
+  case "$arg" in
+    --no-upgrade) UPGRADE=0 ;;
+    -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "install: unknown argument: $arg" >&2; exit 2 ;;
+  esac
+done
+
+if [[ $EUID -eq 0 ]]; then
+  echo "install: run as your normal user, not root (sudo is requested when needed)." >&2
+  exit 1
+fi
+if [[ ! -d "$HOME/.config/omarchy" ]] || ! command -v pacman >/dev/null 2>&1; then
+  echo "install: this does not look like an Omarchy machine (~/.config/omarchy missing)." >&2
+  exit 1
+fi
+
+LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
+mkdir -p "$LOG_DIR"
+LOG="$LOG_DIR/install-$(date +%Y%m%d-%H%M%S).log"
+exec > >(tee -a "$LOG") 2>&1
+
+# Ask for the sudo password once and keep the ticket alive while we run, so a
+# long AUR build or SDKMAN download does not leave a prompt waiting mid-way.
+echo "install: sudo is needed for packages, Docker and sshd."
+sudo -v || exit 1
+( while kill -0 "$$" 2>/dev/null; do sudo -n true 2>/dev/null; sleep 50; done ) &
+SUDO_KEEPALIVE=$!
+trap 'kill "$SUDO_KEEPALIVE" 2>/dev/null' EXIT
+
+FAILED=()
+step() {
+  local name=$1
+  shift
+  printf '\n\033[1;34m==> %s\033[0m\n' "$name"
+  if "$@"; then
+    printf '\033[32m    ok: %s\033[0m\n' "$name"
+  else
+    printf '\033[31m    FAILED: %s\033[0m\n' "$name"
+    FAILED+=("$name")
+  fi
+}
+
+prerequisites() {
+  sudo pacman -S --needed --noconfirm git stow openssh rsync base-devel curl github-cli
+}
+
+# Omarchy's first-run setup stores the git name and email in
+# ~/.config/git/config, which Stow leaves alone. Ask only if it was skipped.
+git_identity() {
+  local file="${XDG_CONFIG_HOME:-$HOME/.config}/git/config" key value
+  for key in name email; do
+    value="$(git config --global --includes "user.$key" || git config --file "$file" "user.$key" || true)"
+    if [[ -z "$value" ]]; then
+      [[ -t 0 ]] || { echo "git user.$key is not set (run omarchy-setup-git)." >&2; return 1; }
+      read -rp "Git ${key^}: " value
+      [[ -n "$value" ]] || return 1
+      mkdir -p "${file%/*}"
+      git config --file "$file" "user.$key" "$value"
+    fi
+  done
+  echo "Git identity: $(git config --global --includes user.name || git config --file "$file" user.name)"
+}
+
+ssh_server() {
+  sudo systemctl enable --now sshd
+}
+
+packages() {
+  if ((UPGRADE)); then migrate-packages --upgrade; else migrate-packages; fi
+}
+
+hyprland_reload() {
+  if command -v hyprctl >/dev/null 2>&1 && pgrep -x Hyprland >/dev/null 2>&1; then
+    hyprctl reload >/dev/null
+  fi
+  return 0
+}
+
+echo "Dotfiles: $DOTFILES"
+echo "Log:      $LOG"
+
+step "Prerequisites (git, stow, ssh, gh, build tools)" prerequisites
+step "Git name and email"                          git_identity
+step "GitHub login, SSH key, SSH remote"           bootstrap-github
+step "Link configs with Stow (omarchy profile)"    stow-profile --profile omarchy --restow
+step "Neovim -> Omarchy theme link"                link-omarchy-theme
+step "System packages (pacman + AUR)"              packages
+step "Docker"                                      bootstrap-docker
+step "Project folders"                             bootstrap-git
+step "SSH server"                                  ssh_server
+step "Zsh, Oh My Zsh, Powerlevel10k, plugins"      bootstrap-zsh
+step "LazyGit"                                     setup-lazygit
+step "Java 25, Maven, Gradle (SDKMAN)"             setup-java
+step "Node LTS (NVM)"                              setup-node
+step "Angular CLI"                                 setup-angular
+step "Lean 4 (elan)"                               setup-lean
+step "Glow"                                        setup-glow
+step "Zellij"                                      setup-zellij
+step "Ghostty"                                     setup-ghostty
+step "Reload Hyprland"                             hyprland_reload
+step "Verify tools and zsh helpers"                doctor-dev-env
+
+mapfile -t IPS < <(
+  ip -4 -o addr show scope global 2>/dev/null |
+    awk '{split($4, a, "/"); print $2, a[1]}' |
+    grep -vE '^(docker|br-|virbr|veth|tun|tap|wg)'
+)
+
+echo
+echo "=================================================================="
+if ((${#FAILED[@]})); then
+  echo "Finished with ${#FAILED[@]} failed step(s):"
+  printf '  - %s\n' "${FAILED[@]}"
+  echo "Fix the cause (see $LOG) and run ./install again; finished steps are skipped quickly."
+else
+  echo "Everything installed and verified."
+fi
+echo
+echo "Next:"
+echo "  * Log out and back in (zsh login shell + docker group)."
+echo "  * Copy projects from the old machine, e.g. from there:"
+for line in "${IPS[@]}"; do
+  echo "      sync-projects push $(whoami)@${line#* }    # via ${line%% *}"
+done
+echo "  * Daily updates: make sync"
+echo "=================================================================="
+
+((${#FAILED[@]} == 0))

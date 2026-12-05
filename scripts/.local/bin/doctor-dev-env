@@ -1,18 +1,70 @@
 #!/usr/bin/env bash
-set -euo pipefail
+# doctor-dev-env -- verify the tools and zsh helpers this repo promises.
+#
+# The check runs inside a real interactive zsh (your ~/.zshrc, SDKMAN, NVM,
+# ...), so it sees exactly what a new terminal sees. Exit status is non-zero
+# when anything is missing.
+set -uo pipefail
 
-echo "== Versions =="
-command -v git >/dev/null && git --version
-command -v gh >/dev/null && gh --version
-command -v docker >/dev/null && docker --version
-command -v java >/dev/null && java -version
-command -v mvn >/dev/null && mvn -version
-command -v gradle >/dev/null && gradle -version
-command -v node >/dev/null && node -v
-command -v npm >/dev/null && npm -v
-command -v ng >/dev/null && ng version || true
+if ! command -v zsh >/dev/null 2>&1; then
+  echo "doctor-dev-env: zsh is not installed." >&2
+  exit 1
+fi
 
-echo
-echo "== Git identity in current directory =="
-git config user.name || true
-git config user.email || true
+# Every helper below is defined in ~/.config/zsh and must exist after startup.
+# Each tool is the external command a helper or config depends on.
+check_script=$(cat <<'ZSH'
+typeset -i missing=0
+ok()   { print -P "  %F{green}ok%f       $1"; }
+bad()  { print -P "  %F{red}MISSING%f  $1${2:+  ($2)}"; (( missing++ )); }
+
+print '== Tools =='
+typeset -A needed_by=(
+  git        'everything'          gh        'git credential helper'
+  delta      'git pager'           docker    'dcu/dcd aliases'
+  java       'run_java'            mvn       'run_java, mvn_new, mvn_tomee_new'
+  gradle     'Gradle projects'     python3   'run_java free-port lookup'
+  perl       'mvn_new'             php       'php_serve'
+  node       'Angular, Neovim LSPs' npm      'Angular CLI'
+  ng         'Angular CLI'         lean      'Lean 4'
+  nvim       'editor'              fzf       'f, rgg, proj, zj, java_tools, git helpers'
+  rg         'rgg'                 fd        'f, proj'
+  bat        'previews'            eza       'ls aliases'
+  zoxide     'z, zi, zj'           fff       'f3, fnv'
+  lazygit    'lazygit'             zellij    'terminal workspace'
+  glow       'markdown preview'    trash-put 'dd_'
+  wl-copy    'clipboard'           xclip     'yp'
+  stow       'dotfiles links'
+)
+for tool in ${(ko)needed_by}; do
+  if (( $+commands[$tool] )); then ok "$tool"; else bad "$tool" "${needed_by[$tool]}"; fi
+done
+
+print '\n== Zsh helpers =='
+for fn in run_java test_java mvnc mvn_new mvn_tomee_new java_tools \
+          php_create php_serve \
+          gfshow gfdiff gfbranch gfdetach gfreturn gfnewbranch gfrestorefile gfstage \
+          f rgg proj zj f3 nv fnv o preview yy mm dd_ nf nd yp try; do
+  if (( $+functions[$fn] )); then ok "$fn"; else bad "$fn"; fi
+done
+
+print '\n== Versions =='
+(( $+commands[java] )) && java -version 2>&1 | head -1
+(( $+commands[mvn] ))  && mvn -version 2>/dev/null | head -1
+(( $+commands[node] )) && print "node $(node -v)"
+(( $+commands[php] ))  && php -v | head -1
+print "java from: ${commands[java]:-none}"
+
+print
+if (( missing )); then
+  print -P "%F{red}$missing item(s) missing.%f"
+  exit 1
+fi
+print -P '%F{green}All tools and zsh helpers are available.%f'
+ZSH
+)
+
+# Instant prompt and gitstatus are disabled: they print or start daemons that a
+# non-terminal check does not need.
+POWERLEVEL9K_INSTANT_PROMPT=off POWERLEVEL9K_DISABLE_GITSTATUS=true \
+  zsh -i -c "$check_script" </dev/null

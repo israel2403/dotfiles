@@ -15,7 +15,11 @@ return {
       workspaces = {
         {
           name = "main",
-          path = "~/notes",
+          path = function()
+            local path = vim.fn.expand("~/notes")
+            vim.fn.mkdir(path, "p")
+            return path
+          end,
         },
       },
 

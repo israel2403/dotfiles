@@ -5,11 +5,11 @@
 -- See https://wiki.hypr.land/Configuring/Basics/Variables/#input
 hl.config({
   input = {
-    kb_layout = "us,latam",
-    -- Keep quotes immediate; use Right Alt (AltGr) for international characters.
-    kb_variant = "altgr-intl,",
-    -- Alt + Space switches languages; Right Alt stays AltGr.
-    kb_options = "grp:alt_space_toggle",
+    -- English (US) only. Quotes type immediately; Right Alt (AltGr) gives
+    -- international characters when needed (AltGr+n = ñ, AltGr+e = é, ...).
+    kb_layout = "us",
+    kb_variant = "altgr-intl",
+    kb_options = "",
   },
 })
 

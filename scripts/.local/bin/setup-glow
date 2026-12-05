@@ -8,7 +8,7 @@ if command -v glow >/dev/null 2>&1; then
 fi
 
 if command -v pacman >/dev/null 2>&1; then
-  sudo pacman -S --needed glow
+  sudo pacman -S --needed --noconfirm glow
 elif command -v brew >/dev/null 2>&1; then
   brew install glow
 elif command -v snap >/dev/null 2>&1; then

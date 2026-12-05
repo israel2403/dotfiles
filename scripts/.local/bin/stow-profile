@@ -14,10 +14,14 @@ OMARCHY_PACKAGES=(hypr)
 profile=""
 mode="stow"
 dry_run=0
+force=0
 
 usage() {
   cat <<'EOF'
-Usage: stow-profile [--profile ubuntu|omarchy] [--dry-run] [--restow|--delete]
+Usage: stow-profile [--profile ubuntu|omarchy] [--dry-run] [--force] [--restow|--delete]
+
+Local files that differ from the repo are moved to <file>.pre-stow.<time>
+before linking; --force deletes them instead.
 
 Without --profile, /etc/os-release and Omarchy's config directory are used.
 DOTFILES and STOW_TARGET may override the repository and target directories.
@@ -30,6 +34,7 @@ while (($#)); do
     --dry-run|-n) dry_run=1; shift ;;
     --restow|-R) mode="restow"; shift ;;
     --delete|-D) mode="delete"; shift ;;
+    --force|-f) force=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) echo "stow-profile: unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -88,7 +93,10 @@ printf ' %s' "${packages[@]}"
 printf '\n'
 ((dry_run)) && echo "Simulation only; no links will be changed."
 
-if ((dry_run == 0)); then
+# Clear conflicts before linking. Never when unstowing: that would move real
+# files aside only to remove the links afterwards.
+# In a dry run the same checks only report what a real run would do.
+if [[ "$mode" != "delete" ]]; then
   prestow_ts="$(date +%s)"
 
   is_absolute_repo_symlink() {
@@ -112,6 +120,22 @@ if ((dry_run == 0)); then
         continue
       fi
 
+      if ((dry_run)); then
+        if is_absolute_repo_symlink "$target"; then
+          printf 'Would replace absolute repo symlink: %s\n' "$target"
+        elif [[ -f "$target" && ! -L "$target" ]]; then
+          if cmp -s "$source" "$target"; then
+            printf 'Would drop identical file: %s\n' "$target"
+          elif ((force)); then
+            printf 'Would DELETE divergent file: %s\n' "$target"
+          else
+            printf 'Would back up divergent file: %s -> %s.pre-stow.<time>\n' "$target" "$target"
+          fi
+          would_resolve=1
+        fi
+        continue
+      fi
+
       if is_absolute_repo_symlink "$target"; then
         rm -f "$target"
         printf 'Cleaned absolute repo symlink: %s\n' "$target"
@@ -119,6 +143,9 @@ if ((dry_run == 0)); then
         if cmp -s "$source" "$target"; then
           rm -f "$target"
           printf 'Dropped identical pre-existing file: %s\n' "$target"
+        elif ((force)); then
+          rm -f "$target"
+          printf 'Force-removed divergent file (no backup): %s\n' "$target"
         else
           backup="${target}.pre-stow.${prestow_ts}"
           suffix=0
@@ -135,4 +162,10 @@ if ((dry_run == 0)); then
 fi
 
 cd "$DOTFILES"
-stow "${flags[@]}" "${packages[@]}"
+if ((dry_run && ${would_resolve:-0})); then
+  echo "Note: Stow's simulation below still reports those files as conflicts;"
+  echo "      a real run moves them aside first, so they will not block it."
+  stow "${flags[@]}" "${packages[@]}" || true
+else
+  stow "${flags[@]}" "${packages[@]}"
+fi

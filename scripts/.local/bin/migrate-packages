@@ -2,6 +2,12 @@
 # migrate-packages
 # Replay package manifests on this machine.
 # Ubuntu/Debian: packages/apt.txt. Arch/Omarchy: packages/{pacman,aur}.txt.
+#
+#   migrate-packages             # install listed packages that are missing
+#   migrate-packages --upgrade   # full `pacman -Syu` first (used by ./install)
+#   migrate-packages --dry-run   # show what is missing, change nothing
+#
+# On Arch, sudo is only requested when something actually needs installing.
 set -euo pipefail
 
 DOTFILES="${DOTFILES:-$HOME/dotfiles}"
@@ -10,9 +16,14 @@ PAC="$DOTFILES/packages/pacman.txt"
 AUR="$DOTFILES/packages/aur.txt"
 
 DRY_RUN=0
-if [[ "${1:-}" == "--dry-run" || "${1:-}" == "-n" ]]; then
-    DRY_RUN=1
-fi
+UPGRADE=0
+for arg in "$@"; do
+    case "$arg" in
+        -n|--dry-run) DRY_RUN=1 ;;
+        --upgrade) UPGRADE=1 ;;
+        *) echo "migrate-packages: unknown argument: $arg" >&2; exit 2 ;;
+    esac
+done
 
 install_apt_available() {
     local pkg missing=() installable=()
@@ -63,46 +74,67 @@ if [[ ! -f "$PAC" ]]; then
     exit 1
 fi
 
-PACMAN_FLAGS=(--needed --noconfirm --ask=4)
+PACMAN_FLAGS=(--needed --noconfirm)
 
-if [[ $DRY_RUN -eq 0 ]]; then
-    sudo pacman -Syu --noconfirm --ask=4
+if ((UPGRADE && !DRY_RUN)); then
+    sudo pacman -Syu --noconfirm
 fi
+
+declare -A installed=() available=()
+while IFS= read -r pkg; do installed["$pkg"]=1; done < <(pacman -Qq)
+while IFS= read -r pkg; do available["$pkg"]=1; done < <(pacman -Slq)
 
 mapfile -t pac_pkgs < <(grep -vE '^\s*(#|$)' "$PAC")
-echo ">>> pacman: ${#pac_pkgs[@]} packages to install (or already present)."
-if [[ $DRY_RUN -eq 1 ]]; then
-    printf '  would install: %s\n' "${pac_pkgs[@]}" | head -20
-    echo "  (... truncated)"
-else
-    sudo pacman -S "${PACMAN_FLAGS[@]}" "${pac_pkgs[@]}"
-fi
-
-aur_helper=""
-for helper in yay paru; do
-    if command -v "$helper" >/dev/null 2>&1; then
-        aur_helper="$helper"
-        break
+to_install=()
+unavailable=()
+for pkg in "${pac_pkgs[@]}"; do
+    [[ -n "${installed[$pkg]:-}" ]] && continue
+    if [[ -n "${available[$pkg]:-}" ]]; then
+        to_install+=("$pkg")
+    else
+        unavailable+=("$pkg")
     fi
 done
 
-if [[ -z "$aur_helper" && $DRY_RUN -eq 0 ]]; then
-    echo ">>> No AUR helper found; bootstrapping yay-bin..."
-    tmp=$(mktemp -d)
-    git clone --depth=1 https://aur.archlinux.org/yay-bin.git "$tmp/yay-bin"
-    ( cd "$tmp/yay-bin" && makepkg -si --noconfirm )
-    rm -rf "$tmp"
-    aur_helper="yay"
+if ((${#unavailable[@]})); then
+    echo ">>> pacman: not in configured repos, skipped: ${unavailable[*]}" >&2
+fi
+if ((${#to_install[@]} == 0)); then
+    echo ">>> pacman: all ${#pac_pkgs[@]} listed packages are installed."
+elif ((DRY_RUN)); then
+    echo ">>> pacman: would install: ${to_install[*]}"
+else
+    echo ">>> pacman: installing ${#to_install[@]} package(s): ${to_install[*]}"
+    sudo pacman -S "${PACMAN_FLAGS[@]}" "${to_install[@]}"
 fi
 
+aur_missing=()
 if [[ -s "$AUR" ]]; then
     mapfile -t aur_pkgs < <(grep -vE '^\s*(#|$)' "$AUR")
-    echo ">>> AUR (via ${aur_helper:-<none>}): ${#aur_pkgs[@]} packages."
-    if [[ $DRY_RUN -eq 1 ]]; then
-        printf '  would install: %s\n' "${aur_pkgs[@]}"
-    else
-        "$aur_helper" -S --needed --noconfirm --ask=4 "${aur_pkgs[@]}"
+    for pkg in "${aur_pkgs[@]}"; do
+        [[ -n "${installed[$pkg]:-}" ]] || aur_missing+=("$pkg")
+    done
+fi
+
+if ((${#aur_missing[@]} == 0)); then
+    echo ">>> AUR: all listed packages are installed."
+elif ((DRY_RUN)); then
+    echo ">>> AUR: would install: ${aur_missing[*]}"
+else
+    aur_helper=""
+    for helper in yay paru; do
+        if command -v "$helper" >/dev/null 2>&1; then aur_helper="$helper"; break; fi
+    done
+    if [[ -z "$aur_helper" ]]; then
+        echo ">>> No AUR helper found; bootstrapping yay-bin..."
+        tmp=$(mktemp -d)
+        git clone --depth=1 https://aur.archlinux.org/yay-bin.git "$tmp/yay-bin"
+        ( cd "$tmp/yay-bin" && makepkg -si --noconfirm )
+        rm -rf "$tmp"
+        aur_helper="yay"
     fi
+    echo ">>> AUR (via $aur_helper): installing ${aur_missing[*]}"
+    "$aur_helper" -S "${PACMAN_FLAGS[@]}" "${aur_missing[@]}"
 fi
 
 echo ">>> Done."

@@ -42,6 +42,10 @@ nd() {
 yp() {
   (( $# <= 1 )) || { print -u2 'usage: yp [path]'; return 2; }
   local absolute=${${1:-.}:A}
-  print -rn -- "$absolute" | xclip -selection clipboard || return
+  if [[ -n ${WAYLAND_DISPLAY:-} ]] && (( $+commands[wl-copy] )); then
+    print -rn -- "$absolute" | wl-copy || return
+  else
+    print -rn -- "$absolute" | xclip -selection clipboard || return
+  fi
   print -r -- "Copied path: $absolute"
 }

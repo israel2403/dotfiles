@@ -76,17 +76,28 @@ alias grep='grep --color=auto'
 [[ -r "$HOME/.p10k.zsh" ]] && source "$HOME/.p10k.zsh"
 
 # Call the executable because initialization defines a function named try.
-eval "$(command try init ~/src/tries)"
+if (( $+commands[try] )); then
+  eval "$(command try init ~/src/tries)"
+fi
 
 export SDKMAN_DIR="$HOME/.sdkman"
 [[ -s "$SDKMAN_DIR/bin/sdkman-init.sh" ]] && source "$SDKMAN_DIR/bin/sdkman-init.sh"
 
 
-# Load Angular CLI autocompletion.
-source <(ng completion script)
+# Angular CLI completion. Generating it starts Node (slow), so cache the script
+# and regenerate only when the ng executable changes.
+if (( $+commands[ng] )); then
+  ng_completion_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/ng-completion.zsh"
+  if [[ ! -s $ng_completion_cache || ${commands[ng]:A} -nt $ng_completion_cache ]]; then
+    mkdir -p -- "${ng_completion_cache:h}"
+    ng completion script >| "$ng_completion_cache" 2>/dev/null || rm -f -- "$ng_completion_cache"
+  fi
+  [[ -s $ng_completion_cache ]] && source "$ng_completion_cache"
+  unset ng_completion_cache
+fi
 
 # bun completions
-[ -s "/home/isra/.bun/_bun" ] && source "/home/isra/.bun/_bun"
+[ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"
 
 # bun
 export BUN_INSTALL="$HOME/.bun"

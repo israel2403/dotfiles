@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Sign gh in to GitHub with a pasted token (no browser), make sure this machine
+# has an SSH key registered on the account, and switch ~/dotfiles to SSH.
+#
+# The token is read with hidden input and handed straight to gh; it is never
+# written to the repo, the install log or the shell history. Create a classic
+# token with the scopes: repo, read:org, admin:public_key.
+#
+# Idempotent: a signed-in gh, an existing key and an already registered key
+# are left as they are.
+set -euo pipefail
+
+DOTFILES="${DOTFILES:-$HOME/dotfiles}"
+KEY="$HOME/.ssh/id_ed25519"
+
+command -v gh >/dev/null 2>&1 || { echo "bootstrap-github: gh is not installed (pacman -S github-cli)." >&2; exit 1; }
+
+# 1. Sign in.
+if gh auth status --hostname github.com >/dev/null 2>&1; then
+  echo "gh: already signed in."
+else
+  [[ -t 0 ]] || { echo "bootstrap-github: not signed in and no terminal to ask for a token." >&2; exit 1; }
+  echo "Paste a GitHub token (scopes: repo, read:org, admin:public_key)."
+  echo "Create one at https://github.com/settings/tokens/new"
+  token=""
+  for _ in 1 2 3; do
+    read -rsp "Token: " token
+    echo
+    if [[ -n "$token" ]] && printf '%s\n' "$token" | gh auth login --hostname github.com --with-token; then
+      break
+    fi
+    token=""
+    echo "That token did not work, try again." >&2
+  done
+  unset token
+  gh auth status --hostname github.com >/dev/null 2>&1 || { echo "bootstrap-github: sign-in failed." >&2; exit 1; }
+fi
+gh config set --host github.com git_protocol ssh
+
+# 2. SSH key.
+mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+if [[ ! -f "$KEY" ]]; then
+  ssh-keygen -t ed25519 -N "" -f "$KEY" -C "$(whoami)@$(hostname)"
+fi
+
+# 3. Register it on GitHub unless it already is (compare type + key, not comment).
+pub="$(awk '{print $1" "$2}' "$KEY.pub")"
+if gh api user/keys --jq '.[].key' | grep -qxF "$pub"; then
+  echo "SSH key already on GitHub."
+else
+  gh ssh-key add "$KEY.pub" --title "$(hostname) $(date +%F)"
+fi
+
+# 4. Check SSH really works (ssh -T exits 1 even on success).
+ssh_out="$(ssh -T -o BatchMode=yes -o StrictHostKeyChecking=accept-new git@github.com 2>&1 || true)"
+if [[ "$ssh_out" == *"successfully authenticated"* ]]; then
+  echo "SSH to GitHub works."
+else
+  echo "bootstrap-github: ssh -T git@github.com failed." >&2
+  exit 1
+fi
+
+# 5. Switch the dotfiles remote from HTTPS to SSH so pushes use the key.
+if url="$(git -C "$DOTFILES" remote get-url origin 2>/dev/null)" &&
+  [[ "$url" =~ ^https://github\.com/([^/]+)/([^/]+)$ ]]; then
+  repo="${BASH_REMATCH[2]%.git}"
+  git -C "$DOTFILES" remote set-url origin "git@github.com:${BASH_REMATCH[1]}/$repo.git"
+  echo "dotfiles remote now: $(git -C "$DOTFILES" remote get-url origin)"
+fi

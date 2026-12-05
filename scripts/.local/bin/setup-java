@@ -5,21 +5,29 @@ export SDKMAN_DIR="${HOME}/.sdkman"
 
 if [ ! -s "${SDKMAN_DIR}/bin/sdkman-init.sh" ]; then
   export sdkman_rcupdate=false
-  curl -s "https://get.sdkman.io" | bash
+  curl -fsSL "https://get.sdkman.io" | bash
 fi
 
 # shellcheck disable=SC1090
 source "${SDKMAN_DIR}/bin/sdkman-init.sh"
 
-JAVA21_CANDIDATE="$(sdk list java | awk '/[[:space:]]21\..*-tem/ {print $NF; exit}')"
+JAVA_CANDIDATE="$(
+  sdk list java | awk -F '|' '{
+    candidate = $NF
+    gsub(/[[:space:]]/, "", candidate)
+    if (candidate ~ /^25([.][0-9]+)*-tem$/) print candidate
+  }' | sort -V | tail -n 1
+)"
 
-if [ -z "${JAVA21_CANDIDATE}" ]; then
-  echo "Could not detect a Java 21 Temurin candidate from SDKMAN."
+if [ -z "${JAVA_CANDIDATE}" ]; then
+  echo "Could not detect a Java 25 Temurin candidate from SDKMAN." >&2
   exit 1
 fi
 
-sdk install java "${JAVA21_CANDIDATE}" || true
-sdk default java "${JAVA21_CANDIDATE}"
+if [ ! -x "${SDKMAN_DIR}/candidates/java/${JAVA_CANDIDATE}/bin/java" ]; then
+  sdk install java "${JAVA_CANDIDATE}"
+fi
+sdk default java "${JAVA_CANDIDATE}"
 
 sdk install maven || true
 

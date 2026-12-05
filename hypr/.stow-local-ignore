@@ -1,8 +1,7 @@
 # Local stow ignore for the `hypr` package.
-# Presence of this file overrides .stow-global-ignore for this package only,
-# allowing the hypr config files committed under this package to be stowed
-# while the global ignore continues to protect every other package from
-# leaking hypr configs.
+# Presence of this file replaces Stow's default ignore list for this package,
+# so the hypr config files committed here are stowed. Only the omarchy profile
+# in stow-profile selects this package.
 #
 # Defensive: keep TRULY machine-specific hardware configs out even if they
 # ever end up under hypr/.config/hypr/ by mistake. monitors.conf describes

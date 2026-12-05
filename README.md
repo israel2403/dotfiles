@@ -1,116 +1,59 @@
 # Dotfiles
 
-Personal dotfiles managed with GNU Stow. The normal entry point detects the
-machine, applies a shared package set plus the matching OS profile, and
-installs the managed development tools:
+Personal Omarchy setup, managed with GNU Stow.
+
+## Fresh Omarchy 4 (Quattro) install
+
+Before running anything, have these ready:
+
+1. **Omarchy's first-run git setup done.** On first login Omarchy asks for your
+   name and email (or run `omarchy-setup-git`). `install` uses them, and asks
+   only if they are missing.
+2. **A GitHub token** in your password manager, never in this repo: a classic
+   token from <https://github.com/settings/tokens/new> with the scopes `repo`,
+   `read:org` and `admin:public_key`, with an expiry date.
+
+Omarchy already ships `git`. Everything else `install` needs (`stow`, `gh`,
+`openssh`, build tools) it installs itself. Then:
 
 ```bash
-make setup-dry-run
-make setup
-```
-
-After linking the selected profile, `make setup` runs the idempotent tool
-installers for LazyGit, Java 21/Maven/Gradle, Node LTS, Angular CLI, Lean,
-Glow, Zellij, Ghostty, and Zsh (including Oh My Zsh, Powerlevel10k, and
-plugins). Some installers use the system package manager and may ask for sudo
-authentication. Use `make ubuntu-stow` or `make omarchy-stow` when only
-configuration links are wanted.
-
-Detection reads `/etc/os-release`. Because Omarchy may identify itself as
-Arch, `~/.config/omarchy` is used as its stronger identifying signal. Plain
-Arch is not silently treated as Omarchy; select it explicitly with
-`make omarchy-stow` if appropriate.
-
-The profiles are defined in `scripts/.local/bin/stow-profile`:
-
-* Common: Bash, Zsh, Git, Neovim, language/tool integrations, scripts,
-  qutebrowser, fff, and MIME defaults.
-* Ubuntu: common plus Ghostty.
-* Omarchy: common plus the intentionally managed Hyprland fragments.
-
-This keeps package installation separate from link selection. Package
-manifests continue to use `apt` on Ubuntu and `pacman`/AUR on Omarchy.
-
-## Ubuntu 24 Quick Start
-
-```bash
-sudo apt update
-sudo apt install -y git stow curl
-
 git clone https://github.com/israel2403/dotfiles.git ~/dotfiles
-cd ~/dotfiles
-
-make ubuntu
+~/dotfiles/install          # same as: cd ~/dotfiles && make
 ```
 
-`make ubuntu` selects the Ubuntu profile and then runs the developer bootstrap.
+`install` asks for your sudo password and the token at the start, then runs on
+its own:
 
-Then it runs:
+1. installs the prerequisites (`git`, `stow`, `github-cli`, `openssh`, ...);
+2. signs `gh` in with the token, creates `~/.ssh/id_ed25519`, adds it to your
+   GitHub account and switches `~/dotfiles` to SSH so you can push;
+3. links every config (local files that differ are kept as
+   `<file>.pre-stow.<time>`), installs the package lists, Docker, Zsh, Java,
+   Node, Angular, Lean and the other tools;
+4. runs `doctor-dev-env` to check that everything works.
+
+Every step can be re-run safely. Failed steps are listed at the end, with the
+full log in `~/.local/state/dotfiles/`. When it finishes, log out and back in.
+
+## Daily Use
 
 ```bash
-bootstrap-system   # apt packages: git, stow, nvim, docker, qutebrowser, fonts, etc.
-bootstrap-docker   # enable Docker and add your user to the docker group
-bootstrap-git      # project directories and global Git defaults
-setup-lazygit      # lazygit from apt when available, otherwise GitHub release
-setup-java         # SDKMAN + Java 21 + Maven + Gradle
-setup-node         # NVM + latest Node LTS + npm
-setup-angular      # Angular CLI through npm
-setup-lean         # Lean 4 toolchain through elan
-setup-glow         # terminal Markdown renderer for Ghostty/Zellij
-setup-ghostty      # Ghostty package when available + stowed config
-bootstrap-zsh      # Oh My Zsh + Powerlevel10k + zsh plugins
+make sync        # git pull + restow + install packages newly added to the lists
+make dry-run     # preview make sync
+make doctor      # re-check tools and zsh helpers
+make restow      # refresh config links only
+make status      # git status + links into the repo
 ```
 
-After it finishes, log out and back in so the Docker group and login shell
-changes apply.
+`make sync` never upgrades the system (use `omarchy-update`) and only asks for
+sudo when a listed package is missing. Pull conflicts stop the sync instead of
+silently dropping either side.
 
-If you want to stow without installing software:
-
-```bash
-cd ~/dotfiles
-make ubuntu-stow
-```
-
-## Arch / Omarchy Quick Start
-
-```bash
-sudo pacman -S --needed git stow
-
-git clone https://github.com/israel2403/dotfiles.git ~/dotfiles
-cd ~/dotfiles
-make bootstrap
-```
-
-`make bootstrap` remains the full Omarchy/new-machine flow. For links only,
-use `make omarchy-stow`.
-
-The `hypr` package includes `input.lua` for current Omarchy and `input.conf`
-for older installations. Both configure English (US, AltGr international) and
-Latin American Spanish. Press **Left Alt + Right Alt** to switch layouts.
-The `hypr` package also includes the custom `isra.keyboard-layout` bar widget.
-It excludes Bluetooth headset media controls (AVRCP), laptop hotkey interfaces,
-and virtual keyboards so **EN/ES** switches a real typing keyboard. Click it
-to cycle English/Latin American Spanish, or use **Left Alt + Right Alt** on the
-keyboard you want to switch. Both layouts remain available to the laptop and
-Glove80; English keeps immediate quotes and AltGr international characters.
-After stowing on another Omarchy machine, run `omarchy plugin enable isra.keyboard-layout`
-to replace the standard widget in `~/.config/omarchy/shell.json`.
-
-## Common Commands
-
-```bash
-make ubuntu-stow  # stow common + Ubuntu-specific packages
-make omarchy-stow # stow common + Omarchy-specific packages
-make setup        # auto-detect, stow, and install managed developer tools
-make setup-dry-run # preview auto-detected stow operations
-make stow          # stow every package in the repo
-make restow        # restow every package
-make unstow        # unstow every package
-make status        # show repo status and symlinks into ~/dotfiles
-```
-
-On Ubuntu, prefer `make ubuntu` or `make ubuntu-stow`; `make stow` includes all
-packages and can include desktop-specific configs.
+The profile packages are defined in `scripts/.local/bin/stow-profile`. The
+`hypr` package carries the intentionally managed Hyprland fragments, including
+`input.lua` (current Omarchy) and `input.conf` (older installs), both set to
+English (US) only, with the AltGr-international variant: Right Alt types
+international characters (AltGr+n = ñ, AltGr+e = é).
 
 ## Packages
 
@@ -198,15 +141,10 @@ of pager configuration.
 
 ### JSP with Apache TomEE
 
-The `tomee-jsp` Stow package is shared by the Ubuntu and Omarchy profiles. It
-provides a minimal Maven WAR project using Jakarta EE 10 and TomEE 10.2.0.
+The `tomee-jsp` Stow package provides a minimal Maven WAR project using Jakarta EE 10 and TomEE 10.2.0.
 Java, Maven, and Java language tooling are intentionally not installed again.
 
 ```bash
-cd ~/dotfiles
-make ubuntu-stow   # Ubuntu 24.04 LTS
-# or: make omarchy-stow
-
 cd ~/Projects/tomee-jsp
 mvn clean package tomee:run
 ```

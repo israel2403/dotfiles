@@ -35,7 +35,7 @@ install_zsh_packages
 # ---------------------------------------------------------------------------
 if [[ ! -e "$HOME/.zshrc" ]]; then
   echo "ERROR: ~/.zshrc is missing." >&2
-  echo "       Run \`stow zsh\` (or bootstrap-new-machine) FIRST so the" >&2
+  echo "       Run ~/dotfiles/install (or stow-profile) FIRST so the" >&2
   echo "       Oh My Zsh installer keeps our managed ~/.zshrc." >&2
   exit 1
 fi

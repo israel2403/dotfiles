@@ -24,9 +24,8 @@
 [merge]
 	conflictStyle = zdiff3
 
-[user]
-	name = Israel Huerta
-	email = israelhf24@gmail.com
+# No [user] here: the name and email live in ~/.config/git/config, written by
+# Omarchy's first-run git setup (omarchy-setup-git). Git reads both files.
 
 [includeIf "gitdir:~/projects/personal/"]
     path = ~/.gitconfig-personal
@@ -35,7 +34,7 @@
     path = ~/.gitconfig-school
 [credential "https://github.com"]
 	helper = 
-	helper = !/home/isra/.local/share/mise/installs/gh/2.101.0/gh_2.101.0_linux_amd64/bin/gh auth git-credential
+	helper = !/usr/bin/gh auth git-credential
 [credential "https://gist.github.com"]
 	helper = 
-	helper = !/home/isra/.local/share/mise/installs/gh/2.101.0/gh_2.101.0_linux_amd64/bin/gh auth git-credential
+	helper = !/usr/bin/gh auth git-credential

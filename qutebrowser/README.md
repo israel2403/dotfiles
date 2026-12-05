@@ -24,7 +24,7 @@ Drive, YouTube login, OAuth "Sign in with Google" buttons, …).
 [#5182](https://github.com/qutebrowser/qutebrowser/issues/5182) and
 [#8492](https://github.com/qutebrowser/qutebrowser/issues/8492)).
 
-Because `config.py` is stowed by `bootstrap-new-machine`, the fix is
+Because `config.py` is stowed by `./install`, the fix is
 applied automatically on every fresh install — no extra step needed.
 If qutebrowser is already running, reload with `:config-source` or
 restart to pick up changes.

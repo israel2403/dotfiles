@@ -27,7 +27,7 @@ usage() {
 
 DIRECTION="${1:-}"
 REMOTE="${2:-}"
-shift || true; shift || true || true
+shift $(( $# < 2 ? $# : 2 ))
 EXTRA_ARGS=("$@")
 
 [[ -z "$DIRECTION" || -z "$REMOTE" ]] && usage
@@ -83,7 +83,14 @@ echo
 case "$DIRECTION" in
 push)
     # Ensure the remote parent exists.
-    ssh -p "$SSH_PORT" "$REMOTE_HOST" "mkdir -p $REMOTE_PATH"
+    # %q keeps spaces safe; a leading ~/ is left for the remote shell to expand.
+    remote_mkdir_path="$REMOTE_PATH"
+    if [[ "$remote_mkdir_path" == "~/"* ]]; then
+        remote_mkdir_path="~/$(printf '%q' "${remote_mkdir_path#\~/}")"
+    else
+        remote_mkdir_path="$(printf '%q' "$remote_mkdir_path")"
+    fi
+    ssh -p "$SSH_PORT" "$REMOTE_HOST" "mkdir -p $remote_mkdir_path"
     rsync "${RSYNC_OPTS[@]}" "$SRC_DIR" "$REMOTE_HOST:$REMOTE_PATH"
     ;;
 pull)
